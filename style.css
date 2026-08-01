@@ -458,6 +458,60 @@ body {
     color: var(--primary);
 }
 
+/* Volume Control & Audio Booster Tag */
+.volume-control-tag {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(19, 27, 46, 0.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+}
+
+.volume-control-tag i {
+    color: var(--primary);
+    width: 16px;
+    text-align: center;
+}
+
+.volume-control-tag input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 90px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+}
+
+.volume-control-tag input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 8px var(--primary);
+    cursor: pointer;
+    transition: transform 0.1s ease;
+}
+
+.volume-control-tag input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.3);
+}
+
+.volume-text {
+    font-family: monospace;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-main);
+    min-width: 36px;
+}
+
 .sep {
     color: rgba(255, 255, 255, 0.2);
 }

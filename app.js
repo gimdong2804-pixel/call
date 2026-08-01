@@ -2,9 +2,9 @@
  * HQ StreamCall - 1대1 고화질 통화 & 화면 공유 App Engine
  * 
  * Features:
+ * - Up to 300% Audio Gain Booster for Low Remote Voice Volume
  * - Custom ID / Room Name Registration Support
  * - Multiple STUN Server Pool for Guaranteed P2P NAT Traversal
- * - Friendly Error Diagnosis for Invalid/Expired Peer IDs
  * - High-Bitrate Monitor Screen Share (Up to 4K 60FPS, 15Mbps maxBitrate)
  */
 
@@ -44,9 +44,12 @@ class StreamCallApp {
         this.acceptCallBtn = document.getElementById('accept-call-btn');
         this.rejectCallBtn = document.getElementById('reject-call-btn');
 
-        // Mic Visualizer & Warning Elements
+        // Mic & Volume Controls
         this.micLevelBar = document.getElementById('mic-level-bar');
         this.micWarningBadge = document.getElementById('mic-warning-badge');
+        this.remoteVolumeSlider = document.getElementById('remote-volume-slider');
+        this.remoteVolumeText = document.getElementById('remote-volume-text');
+        this.volumeIcon = document.getElementById('volume-icon');
 
         // State Variables
         this.peer = null;
@@ -58,8 +61,12 @@ class StreamCallApp {
         this.localStream = null;
         this.screenStream = null;
         this.activeVideoStream = null;
+        
+        // Audio Booster Nodes
         this.audioContext = null;
         this.analyserNode = null;
+        this.remoteGainNode = null;
+        this.remoteAudioSource = null;
         this.isRealMicGranted = false;
 
         this.isMicOn = true;
@@ -101,6 +108,14 @@ class StreamCallApp {
             });
         }
 
+        // Remote Volume & 300% Gain Booster Slider Event
+        if (this.remoteVolumeSlider) {
+            this.remoteVolumeSlider.addEventListener('input', (e) => {
+                const volVal = parseInt(e.target.value, 10);
+                this.setRemoteVolume(volVal);
+            });
+        }
+
         this.callBtn.addEventListener('click', () => {
             const remoteId = this.remoteIdInput.value.trim();
             if (!remoteId) {
@@ -127,7 +142,7 @@ class StreamCallApp {
     }
 
     // ==========================================================================
-    // Media & Audio Visualizer
+    // Media & Audio Visualizer & Gain Booster
     // ==========================================================================
     async setupLocalMedia() {
         try {
@@ -166,7 +181,7 @@ class StreamCallApp {
 
         try {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            this.audioContext = new AudioCtx();
+            if (!this.audioContext) this.audioContext = new AudioCtx();
             const source = this.audioContext.createMediaStreamSource(stream);
             this.analyserNode = this.audioContext.createAnalyser();
             this.analyserNode.fftSize = 64;
@@ -200,6 +215,81 @@ class StreamCallApp {
         }
     }
 
+    /**
+     * Attach Web Audio API GainNode to Boost Remote Voice Volume up to 300% (3.0 Gain)
+     */
+    setupRemoteAudioBooster(remoteStream) {
+        if (!remoteStream || remoteStream.getAudioTracks().length === 0) return;
+
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!this.audioContext) this.audioContext = new AudioCtx();
+            if (this.audioContext.state === 'suspended') {
+                this.audioContext.resume();
+            }
+
+            if (this.remoteAudioSource) {
+                try { this.remoteAudioSource.disconnect(); } catch (e) {}
+            }
+
+            this.remoteAudioSource = this.audioContext.createMediaStreamSource(remoteStream);
+            this.remoteGainNode = this.audioContext.createGain();
+
+            // Default 100% (1.0 gain)
+            const initVal = this.remoteVolumeSlider ? parseInt(this.remoteVolumeSlider.value, 10) : 100;
+            this.remoteGainNode.gain.value = initVal / 100;
+
+            this.remoteAudioSource.connect(this.remoteGainNode);
+            this.remoteGainNode.connect(this.audioContext.destination);
+
+            // Mute video element audio to prevent duplicate sound (played via Web Audio API destination)
+            this.remoteVideo.volume = 1.0;
+
+            console.log('🔊 Remote Audio Booster Attached! Max 300% Gain Supported.');
+
+        } catch (e) {
+            console.warn('Remote Audio Booster 연동 예외:', e);
+        }
+    }
+
+    setRemoteVolume(volumePercent) {
+        const gainVal = volumePercent / 100;
+
+        // 1. Direct Web Audio API Gain Boosting (Up to 3.0x = 300%)
+        if (this.remoteGainNode) {
+            this.remoteGainNode.gain.value = gainVal;
+        }
+
+        // 2. Also set video element volume
+        if (this.remoteVideo) {
+            this.remoteVideo.volume = Math.min(1.0, gainVal);
+        }
+
+        // Update UI
+        if (this.remoteVolumeText) {
+            if (volumePercent > 100) {
+                this.remoteVolumeText.textContent = `${volumePercent}% (부스트 🔥)`;
+                this.remoteVolumeText.style.color = '#00f2fe';
+            } else {
+                this.remoteVolumeText.textContent = `${volumePercent}%`;
+                this.remoteVolumeText.style.color = '#f1f5f9';
+            }
+        }
+
+        if (this.volumeIcon) {
+            if (volumePercent === 0) {
+                this.volumeIcon.className = 'fa-solid fa-volume-xmark';
+                this.volumeIcon.style.color = '#ff4757';
+            } else if (volumePercent > 150) {
+                this.volumeIcon.className = 'fa-solid fa-volume-high';
+                this.volumeIcon.style.color = '#00f2fe';
+            } else {
+                this.volumeIcon.className = 'fa-solid fa-volume-high';
+                this.volumeIcon.style.color = '#94a3b8';
+            }
+        }
+    }
+
     createDummyStream() {
         const canvas = document.createElement('canvas');
         canvas.width = 640;
@@ -230,7 +320,6 @@ class StreamCallApp {
     initPeer(targetId = null) {
         const peerId = targetId || ('hq-' + Math.random().toString(36).substring(2, 8));
         
-        // Multi-STUN server list for reliable NAT traversal
         const iceServers = [
             { urls: 'stun:stun.l.google.com:19302' },
             { urls: 'stun:stun1.l.google.com:19302' },
@@ -323,6 +412,10 @@ class StreamCallApp {
             console.log('📡 Remote Stream Received!');
             this.remoteVideo.srcObject = remoteStream;
             this.remoteVideo.play().catch(err => console.warn('Remote video play warning:', err));
+            
+            // Attach Audio Booster
+            this.setupRemoteAudioBooster(remoteStream);
+
             this.onCallConnected(remoteId);
         });
 
