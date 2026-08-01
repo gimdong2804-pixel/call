@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HQ StreamCall - 1대1 고화질 통화 & 화면 공유</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+    <!-- PeerJS WebRTC Library -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="logo">
+                <i class="fa-solid fa-bolt-lightning logo-icon"></i>
+                <span class="logo-text">HQ StreamCall</span>
+                <span class="badge-hq">4K 60FPS</span>
+            </div>
+
+            <div class="connection-bar">
+                <div class="my-id-card">
+                    <span class="label">내 ID</span>
+                    <span id="my-peer-id" class="peer-id-text">연결 중...</span>
+                    <button id="copy-id-btn" class="icon-btn-sm" title="내 ID 복사">
+                        <i class="fa-regular fa-copy"></i>
+                    </button>
+                    <button id="change-id-btn" class="icon-btn-sm" title="고유 방 이름 만들기">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                    </button>
+                </div>
+
+                <div id="status-badge" class="status-badge disconnected">
+                    <span class="status-dot"></span>
+                    <span id="status-text">대기 중</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="main-stage">
+            <!-- Connect Panel (Shown when not in call) -->
+            <section id="join-card" class="join-card">
+                <div class="join-card-inner">
+                    <h2><i class="fa-solid fa-headset"></i> 1대1 통화 시작하기</h2>
+                    <p class="subtitle">친구의 Peer ID를 입력하여 통화하세요.<br><small style="color:var(--primary);">(페이지를 새로고침하면 ID가 달라지므로, 최신 ID를 입력하세요!)</small></p>
+
+                    <div class="input-group">
+                        <input type="text" id="remote-id-input" placeholder="친구의 최신 Peer ID 입력 (예: hq-xxxxxx)..." autocomplete="off">
+                        <button id="call-btn" class="btn btn-primary">
+                            <i class="fa-solid fa-phone"></i> 연결하기
+                        </button>
+                    </div>
+
+                    <div class="features-summary">
+                        <div class="feature-item">
+                            <i class="fa-solid fa-desktop"></i>
+                            <span>1080p 60fps / 4K 원본 화질 화면 공유</span>
+                        </div>
+                        <div class="feature-item">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <span>보안 WebRTC P2P 직접 연결</span>
+                        </div>
+                        <div class="feature-item">
+                            <i class="fa-solid fa-volume-high"></i>
+                            <span>컴퓨터 고음질 시스템 소리 공유</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Video Call Grid (Shown during call) -->
+            <section id="call-stage" class="call-stage hidden">
+                <!-- Main Remote Video Box -->
+                <div class="video-wrapper main-video-wrapper">
+                    <video id="remote-video" autoplay playsinline></video>
+
+                    <!-- Remote Stream Info Overlay -->
+                    <div class="video-overlay top-left">
+                        <div class="user-tag">
+                            <i class="fa-solid fa-user-large"></i>
+                            <span id="remote-user-name">상대방</span>
+                        </div>
+                        <div id="quality-tag" class="quality-tag">
+                            <i class="fa-solid fa-display"></i>
+                            <span id="stat-res-fps">1920x1080 @ 60fps</span>
+                            <span class="sep">|</span>
+                            <span id="stat-bitrate">12.5 Mbps</span>
+                        </div>
+                    </div>
+
+                    <div class="video-overlay top-right">
+                        <button id="fullscreen-btn" class="overlay-btn" title="전체화면">
+                            <i class="fa-solid fa-expand"></i>
+                        </button>
+                        <button id="pip-btn" class="overlay-btn" title="PIP (화면 속 화면)">
+                            <i class="fa-solid fa-window-restore"></i>
+                        </button>
+                    </div>
+
+                    <!-- Placeholder when remote camera is off -->
+                    <div id="remote-placeholder" class="video-placeholder hidden">
+                        <div class="avatar-circle">
+                            <i class="fa-solid fa-user"></i>
+                        </div>
+                        <p>상대방 비디오 꺼짐</p>
+                    </div>
+                </div>
+
+                <!-- Local Preview (PiP View) -->
+                <div id="local-video-wrapper" class="video-wrapper local-video-wrapper">
+                    <video id="local-video" autoplay playsinline muted></video>
+                    <div class="local-tag">
+                        <span id="local-stream-type"><i class="fa-solid fa-video"></i> 내 카메라</span>
+                        <div id="mic-level-container" class="mic-level-container" title="마이크 입력 볼륨">
+                            <div id="mic-level-bar" class="mic-level-bar"></div>
+                        </div>
+                    </div>
+                    <div id="mic-warning-badge" class="mic-warning-badge hidden">
+                        <i class="fa-solid fa-microphone-slash"></i> 마이크 권한 필요
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Floating Controls Bar (Active during call) -->
+        <footer id="controls-bar" class="controls-bar hidden">
+            <div class="controls-group">
+                <button id="toggle-mic-btn" class="control-btn" title="마이크 켜기/끄기">
+                    <i class="fa-solid fa-microphone"></i>
+                    <span>마이크</span>
+                </button>
+
+                <button id="toggle-cam-btn" class="control-btn" title="카메라 켜기/끄기">
+                    <i class="fa-solid fa-video"></i>
+                    <span>카메라</span>
+                </button>
+
+                <button id="share-screen-btn" class="control-btn hq-btn" title="고화질 전체 화면 공유">
+                    <i class="fa-solid fa-desktop"></i>
+                    <span>화면 공유</span>
+                </button>
+            </div>
+
+            <div class="controls-group end-group">
+                <button id="end-call-btn" class="control-btn hangup-btn" title="통화 종료">
+                    <i class="fa-solid fa-phone-slash"></i>
+                    <span>통화 종료</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Incoming Call Custom Modal (Replaces browser confirm alert) -->
+    <div id="incoming-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-icon pulse">
+                <i class="fa-solid fa-phone-incoming"></i>
+            </div>
+            <h3>전화가 걸려왔습니다!</h3>
+            <p id="incoming-caller-id" class="caller-id-text">hq-xxxxxx</p>
+            <div class="modal-actions">
+                <button id="accept-call-btn" class="btn btn-accept">
+                    <i class="fa-solid fa-phone"></i> 수락
+                </button>
+                <button id="reject-call-btn" class="btn btn-reject">
+                    <i class="fa-solid fa-phone-slash"></i> 거절
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
